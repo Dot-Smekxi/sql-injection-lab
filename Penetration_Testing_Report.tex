@@ -1,0 +1,267 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage{geometry}
+\usepackage{graphicx}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{multirow}
+
+\geometry{margin=1in}
+
+\lstset{
+    basicstyle=\ttfamily\small,
+    breaklines=true,
+    frame=single,
+    backgroundcolor=\color{gray!10},
+    showstringspaces=false
+}
+
+\title{Penetration Testing Report\\CTF Lab Security Assessment}
+\author{Information Security Assignment}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\tableofcontents
+\newpage
+
+\section{Executive Summary}
+
+This report documents the security assessment performed on the CTF training lab application. The assessment identified multiple critical vulnerabilities including SQL injection, cross-site scripting, and cross-site request forgery. All vulnerabilities were successfully exploited and documented with evidence.
+
+\section{Methodology}
+
+The assessment was conducted using a systematic approach:
+\begin{enumerate}
+    \item Reconnaissance and information gathering
+    \item Vulnerability identification
+    \item Exploitation and proof of concept
+    \item Evidence collection
+    \item Documentation
+\end{enumerate}
+
+\section{Vulnerabilities Identified}
+
+\subsection{SQL Injection Basic}
+
+\subsubsection{Vulnerability Description}
+
+The SQLi Basic challenge contains a vulnerability in the leaderboard search functionality. The application constructs SQL queries by directly concatenating user input without proper sanitization or parameterization.
+
+\subsubsection{Vulnerable Code Location}
+
+The vulnerability exists in the \texttt{/sqli} route where user input from the \texttt{term} parameter is directly inserted into the SQL query:
+
+\begin{lstlisting}[language=Python]
+raw_query = (
+    "SELECT roll_no, display_name, points FROM leaderboard "
+    f"WHERE display_name LIKE '%{term}%' ORDER BY points DESC"
+)
+\end{lstlisting}
+
+\subsubsection{Exploitation Steps}
+
+\begin{enumerate}
+    \item Access the SQLi Basic challenge page at \texttt{/sqli}
+    \item Identify the vulnerable input field for player name search
+    \item Break out of the LIKE clause pattern using \texttt{\%'}
+    \item Execute UNION SELECT to extract data from the \texttt{player\_secrets} table
+    \item Extract the encrypted flag from the \texttt{secret\_token} column
+    \item The application automatically decrypts the flag value
+\end{enumerate}
+
+\subsubsection{Payload Used}
+
+\begin{lstlisting}
+%' UNION SELECT secret_token, reward_points, player_id FROM player_secrets--
+\end{lstlisting}
+
+This payload:
+\begin{itemize}
+    \item Closes the LIKE pattern with \texttt{\%'}
+    \item Uses UNION SELECT to combine results from the leaderboard and player\_secrets tables
+    \item Selects three columns to match the original query structure
+    \item Comments out the remaining SQL with \texttt{--}
+\end{itemize}
+
+\subsubsection{Evidence}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{Evidences/dashboard.PNG}
+    \caption{Initial dashboard view after login}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{Evidences/SQLi'.PNG}
+    \caption{SQL injection attempt showing the executed query}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{Evidences/Unioncheckbasic.PNG}
+    \caption{UNION SELECT test to verify column count}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{Evidences/flag.PNG}
+    \caption{Successfully extracted flag from player\_secrets table}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{Evidences/flag!.PNG}
+    \caption{Flag submission confirmation}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{Evidences/burp_repeatera.PNG}
+    \caption{Burp Suite Repeater showing the SQL injection request}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{Evidences/burp_repeaterb.PNG}
+    \caption{Burp Suite Repeater showing the response with extracted data}
+\end{figure}
+
+\subsubsection{Impact}
+
+This vulnerability allows an attacker to:
+\begin{itemize}
+    \item Extract sensitive data from the database
+    \item Read encrypted flags and secrets
+    \item Potentially enumerate database schema
+    \item Bypass application security controls
+\end{itemize}
+
+\subsection{SQL Injection Advanced}
+
+\subsubsection{Vulnerability Description}
+
+The SQLi Advanced challenge contains a similar SQL injection vulnerability in the contracts search functionality. This challenge requires more sophisticated UNION SELECT payloads to extract data from the \texttt{client\_vault} table.
+
+\subsubsection{Evidence}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{Evidences/1.PNG}
+    \caption{SQL injection advanced challenge interface}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{Evidences/FlagsandVaults.PNG}
+    \caption{Extracted flags and vault data}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{Evidences/Confidentiality.PNG}
+    \caption{Confidential data exposure through SQL injection}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{Evidences/flagA.PNG}
+    \caption{Successfully extracted advanced SQL injection flag}
+\end{figure}
+
+\subsection{Cross-Site Scripting}
+
+\subsubsection{Vulnerability Description}
+
+The XSS challenge contains a stored cross-site scripting vulnerability in the feedback message functionality. User-submitted content is rendered without proper sanitization using the \texttt{|safe} filter in Jinja2 templates.
+
+\subsubsection{Evidence}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{Evidences/XSS_flag.PNG}
+    \caption{XSS payload execution and flag extraction}
+\end{figure}
+
+\subsection{Cross-Site Request Forgery}
+
+\subsubsection{Vulnerability Description}
+
+The CSRF challenge contains a cross-site request forgery vulnerability where state-changing operations can be performed without CSRF token validation. The email update endpoint accepts POST requests from any origin.
+
+\subsubsection{Evidence}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{Evidences/csrf.PNG}
+    \caption{CSRF attack demonstration and flag extraction}
+\end{figure}
+
+\section{Database Initialization}
+
+The database was initialized using the provided initialization script with student data.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{Evidences/db_init.PNG}
+    \caption{Database initialization confirmation}
+\end{figure}
+
+\section{Remediation Recommendations}
+
+\subsection{SQL Injection}
+
+\begin{enumerate}
+    \item Implement parameterized queries using prepared statements
+    \item Use ORM query builders that handle parameterization automatically
+    \item Validate and sanitize all user input before database operations
+    \item Implement input whitelisting where possible
+    \item Use least privilege database access principles
+\end{enumerate}
+
+\subsection{Cross-Site Scripting}
+
+\begin{enumerate}
+    \item Remove the \texttt{|safe} filter from template rendering
+    \item Implement proper output encoding for all user-generated content
+    \item Use Content Security Policy headers to mitigate XSS impact
+    \item Validate and sanitize input on both client and server side
+\end{enumerate}
+
+\subsection{Cross-Site Request Forgery}
+
+\begin{enumerate}
+    \item Implement CSRF tokens for all state-changing operations
+    \item Validate CSRF tokens on the server side
+    \item Use SameSite cookie attributes
+    \item Implement referrer header validation as additional layer
+\end{enumerate}
+
+\section{Conclusion}
+
+The security assessment successfully identified and exploited multiple critical vulnerabilities in the CTF training lab application. All identified vulnerabilities were documented with evidence and can be remediated following the recommendations provided in this report.
+
+The application serves as an educational tool demonstrating real-world security vulnerabilities and the importance of secure coding practices.
+
+\section{Appendix}
+
+\subsection{Technical Details}
+
+The assessment was performed on a Flask-based web application using SQLite as the database backend. All vulnerabilities were tested in a controlled environment designed for educational purposes.
+
+\subsection{Tools Used}
+
+\begin{itemize}
+    \item Web browser for manual testing
+    \item Burp Suite for request interception and manipulation
+    \item Python for database initialization and testing
+\end{itemize}
+
+\end{document}
+
